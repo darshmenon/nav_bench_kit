@@ -67,3 +67,21 @@ def test_guard_times_out(monkeypatch):
     t = iter(range(0, 1000, 100))
     assert guard.wait_for_load(8.0, timeout_s=150, sleep=lambda s: None, now=lambda: next(t), log=lambda m: None) is False
     assert guard.run_when_idle(['true'], max_load=8.0, poll_s=0, timeout_s=0) == 75
+
+
+def test_markdown_shows_na_instead_of_none():
+    from nav_bench_kit.compare import to_markdown
+    md = to_markdown([{'trial': 'a_s1', 'true_pct': None, 'box_pct': 33.9, 'free_m2': 85.3, 'clusters': None}])
+    assert 'None' not in md and 'n/a' in md and 'coverage_true_pct' in md
+
+
+def test_guard_runs_the_command_once_the_load_drops():
+    from nav_bench_kit import guard
+    loads = iter([9.9, 8.3, 2.0])
+    real = guard.load1
+    guard.load1 = lambda: next(loads)
+    try:
+        code = guard.run_when_idle(['true'], max_load=8.0, poll_s=0.0)
+    finally:
+        guard.load1 = real
+    assert code == 0

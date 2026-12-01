@@ -46,7 +46,11 @@ def to_markdown(rows):
         if r.get('failed'):
             lines.append(f"| {r['trial']} | FAILED: {r['failed']} | | | |")
         else:
-            lines.append(f"| {r['trial']} | {r['true_pct']} | {r['box_pct']} | {r['free_m2']} | {r['clusters']} |")
+            cells = [('n/a' if v is None else v) for v in (r['true_pct'], r['box_pct'], r['free_m2'], r['clusters'])]
+            lines.append(f"| {r['trial']} | " + ' | '.join(str(c) for c in cells) + ' |')
+    if rows and all(r.get('true_pct') is None for r in rows if not r.get('failed')):
+        lines.append('\n`true coverage %` is n/a: the summary.json files have no `coverage_true_pct` '
+                     '(see nav_explore_eval `truth-from-world`).')
     return '\n'.join(lines) + '\n'
 
 
