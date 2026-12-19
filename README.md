@@ -14,6 +14,11 @@ nav_bench_kit compare results/ maps/ --out compare
 
 **Why two coverage numbers:** the map-box percentage divides by the current map's bounding box, which grows as the robot explores, so it is not comparable across runs. Use the true coverage whenever you know the explorable area (for example from [nav_explore_eval](https://github.com/darshmenon/nav_explore_eval) `truth-from-world`).
 
+## Tested on
+
+- 2026-12-18: `compare` on two sets of saved Gazebo maze trials from the [rosnav](https://github.com/darshmenon/rosnav) project, `local/bench/full_maze` (8 trials) and `full2_maze` (builtin explorer, 2 trials), with their saved maps. It printed the table and the montage. The older `full_maze` summaries have no `coverage_true_pct`, so its true-coverage column read `n/a`, as designed.
+- Not run: `guard` on a real benchmark (unit-tested only), and any layout other than the one above.
+
 ## Limits
 - Frontier counting runs on saved `.pgm` maps (Nav2 trinary: 205 = unknown) in plain Python; it is slow on very large maps.
 - Written for the layout above; other layouts need a small adapter.
