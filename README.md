@@ -24,3 +24,13 @@ nav_bench_kit compare results/ maps/ --out compare
 - Written for the layout above; other layouts need a small adapter.
 
 See [QUALITY_DECLARATION.md](QUALITY_DECLARATION.md) (Quality Level 5).
+
+## Works well with
+
+| Repo | How |
+|---|---|
+| [nav_explore_eval](https://github.com/darshmenon/nav_explore_eval) | scoring |
+| [run_hygiene](https://github.com/darshmenon/run_hygiene) | pass rules |
+| [rosnav](https://github.com/darshmenon/rosnav) | what gets benchmarked |
+
+More robotics tools and stacks: [github.com/darshmenon](https://github.com/darshmenon?tab=repositories). If this helps you, a star on the repos you use is appreciated.

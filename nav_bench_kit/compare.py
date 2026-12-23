@@ -32,7 +32,9 @@ def collect(results_dir, maps_dir, res=0.05):
         pgm = os.path.join(maps_dir, d + '.pgm')
         row = {'trial': d, 'true_pct': s.get('coverage_true_pct'), 'box_pct': s.get('final_coverage_pct'),
                'free_m2': None, 'clusters': None, 'pgm': pgm if os.path.exists(pgm) else None,
-               't50': time_to(s.get('coverage_timeline', []), 50.0)}
+               't50': time_to(s.get('coverage_timeline', []), 50.0),
+               't90': time_to(s.get('coverage_timeline', []), 90.0),
+               't99': time_to(s.get('coverage_timeline', []), 99.0)}
         if row['pgm']:
             row['free_m2'] = map_stats(pgm, res)['free_area_m2']
             row['clusters'] = frontier_clusters(pgm)
@@ -76,3 +78,37 @@ def montage(rows, out_png, cols=4):
 def seed_of(tag):
     m = re.search(r'_s(\d+)$', tag)
     return int(m.group(1)) if m else 0
+
+
+def arm_of(tag):
+    return re.sub(r'_s\d+$', '', tag)
+
+
+def by_arm(rows):
+    """Mean and standard deviation across seeds per arm, for the numeric columns. Failed trials are skipped."""
+    import statistics
+    arms = {}
+    for r in rows:
+        if r.get('failed'):
+            continue
+        arms.setdefault(arm_of(r['trial']), []).append(r)
+    out = []
+    for arm, rs in sorted(arms.items()):
+        row = {'arm': arm, 'n': len(rs)}
+        for key in ('true_pct', 'box_pct', 'free_m2', 'clusters', 't90', 't99'):
+            vals = [r[key] for r in rs if r.get(key) is not None]
+            row[key + '_mean'] = round(statistics.mean(vals), 2) if vals else None
+            row[key + '_std'] = round(statistics.stdev(vals), 2) if len(vals) > 1 else None
+        out.append(row)
+    return out
+
+
+def to_csv(rows):
+    import csv
+    import io
+    keys = ['trial', 'true_pct', 'box_pct', 'free_m2', 'clusters', 't50', 't90', 't99', 'failed']
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=keys, extrasaction='ignore', lineterminator='\n')
+    w.writeheader()
+    w.writerows(rows)
+    return buf.getvalue()

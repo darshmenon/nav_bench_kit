@@ -85,3 +85,18 @@ def test_guard_runs_the_command_once_the_load_drops():
     finally:
         guard.load1 = real
     assert code == 0
+
+
+def test_by_arm_and_csv():
+    rows = [{'trial': 'a_s1', 'true_pct': 50.0, 't90': 100}, {'trial': 'a_s2', 'true_pct': 70.0, 't90': None},
+            {'trial': 'b_s1', 'failed': 'x'}]
+    arms = compare.by_arm(rows)
+    assert len(arms) == 1 and arms[0]['arm'] == 'a' and arms[0]['true_pct_mean'] == 60.0
+    assert arms[0]['t90_mean'] == 100 and arms[0]['t90_std'] is None
+    csv_text = compare.to_csv(rows)
+    assert csv_text.splitlines()[0].startswith('trial,') and 'a_s1' in csv_text
+
+
+def test_time_to_90():
+    tl = [{'t': 10.2, 'coverage_true_pct': 50}, {'t': 20.4, 'coverage_true_pct': 91}]
+    assert compare.time_to(tl, 90.0) == 20 and compare.time_to(tl, 99.0) is None
