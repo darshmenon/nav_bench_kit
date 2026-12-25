@@ -5,7 +5,7 @@ Small helpers for repeatable ROS 2 navigation and exploration benchmarks on a **
 ## Install
 
 ```bash
-pip install git+https://github.com/darshmenon/nav_bench_kit
+pip install nav-bench-kit
 ```
 
 `fill-truth` also needs [nav_explore_eval](https://github.com/darshmenon/nav_explore_eval) (`pip install nav_explore_eval`).
