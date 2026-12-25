@@ -19,13 +19,59 @@ def time_to(timeline, pct, key='coverage_true_pct'):
     return None
 
 
-def collect(results_dir, maps_dir, res=0.05):
+DEFAULT_LAYOUT = '{trial}/summary.json'
+
+
+def discover(results_dir, layout=DEFAULT_LAYOUT):
+    """[(trial, summary_path)] for a results tree. `layout` is a path template relative to `results_dir` with
+    `{trial}` (default `{trial}/summary.json`), or `{arm}` and `{seed}` (trial becomes `<arm>_s<seed>`), for example
+    `{trial}.json` (flat files) or `{arm}/seed{seed}/metrics.json`. Trials with `_invalid` in the name are skipped."""
+    parts = re.split(r'(\{trial\}|\{arm\}|\{seed\})', layout)
+    if not any(p in ('{trial}', '{arm}') for p in parts):
+        raise ValueError('layout must contain {trial} or {arm}')
+    if '{trial}' in parts and ('{arm}' in parts or '{seed}' in parts):
+        raise ValueError('use {trial}, or {arm} with {seed}, not both')
+    pat = ''.join({'{trial}': r'(?P<trial>[^/]+)', '{arm}': r'(?P<arm>[^/]+?)', '{seed}': r'(?P<seed>\d+)'}.get(p, re.escape(p))
+                  for p in parts)
+    rx = re.compile('^' + pat + '$')
+    found = []
+    for root, _dirs, files in os.walk(results_dir):
+        for name in files:
+            rel = os.path.relpath(os.path.join(root, name), results_dir).replace(os.sep, '/')
+            m = rx.match(rel)
+            if not m:
+                continue
+            g = m.groupdict()
+            trial = g['trial'] if 'trial' in g else f"{g['arm']}_s{g['seed']}"
+            if '_invalid' in trial:
+                continue
+            found.append((trial, os.path.join(results_dir, rel)))
+    return sorted(found)
+
+
+def dig(obj, path):
+    """Value at a dotted path such as `metrics.coverage`, or None when any step is missing."""
+    for k in path.split('.'):
+        if not isinstance(obj, dict) or k not in obj:
+            return None
+        obj = obj[k]
+    return obj
+
+
+def remap(summary, fields):
+    """Copy values found at dotted paths into the keys compare reads. `fields` is {key: dotted.path}."""
+    out = dict(summary)
+    for key, path in (fields or {}).items():
+        v = dig(summary, path)
+        if v is not None:
+            out[key] = v
+    return out
+
+
+def collect(results_dir, maps_dir, res=0.05, layout=DEFAULT_LAYOUT, fields=None):
     rows = []
-    for d in sorted(os.listdir(results_dir)):
-        f = os.path.join(results_dir, d, 'summary.json')
-        if '_invalid' in d or not os.path.isfile(f):
-            continue
-        s = json.load(open(f))
+    for d, f in discover(results_dir, layout):
+        s = remap(json.load(open(f)), fields)
         if s.get('failed'):
             rows.append({'trial': d, 'failed': s.get('reason', 'failed')})
             continue

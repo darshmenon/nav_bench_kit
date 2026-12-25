@@ -8,6 +8,7 @@ nav_bench_kit guard --max-load 8 -- ./benchmark_explore_trials.sh
 
 # table + map montage for <results>/<arm>_s<seed>/summary.json and <maps>/<arm>_s<seed>.pgm
 nav_bench_kit compare results/ maps/ --out compare
+nav_bench_kit fill-truth results/ maps/ --truth truth.yaml   # add missing coverage_true_pct (needs nav_explore_eval)
 ```
 
 `compare` reports, per trial: true coverage (`coverage_true_pct` in the report, free area over the world's explorable area), the old map-box coverage, free area in m², and how many frontier clusters a saved map still has (0 = nothing left to explore). Trials named `*_invalid*` (reruns of a run where the robot never moved) are skipped.
@@ -20,8 +21,9 @@ nav_bench_kit compare results/ maps/ --out compare
 - Not run: `guard` on a real benchmark (unit-tested only), and any layout other than the one above.
 
 ## Limits
-- Frontier counting runs on saved `.pgm` maps (Nav2 trinary: 205 = unknown) in plain Python; it is slow on very large maps.
-- Written for the layout above; other layouts need a small adapter.
+- Frontier counting runs on saved `.pgm` maps (Nav2 trinary: 205 = unknown); it is fast with scipy installed and uses a slower numpy fallback without it.
+- The default layout is the one above; `compare --layout` and `--field` cover other file layouts and JSON key paths, but not a different map naming (maps must be `<trial>.pgm`).
+- `fill-truth` needs nav_explore_eval and a truth map; maps saved in another frame need `--align --rotate` with a wide `--max-shift`/`--max-yaw`.
 
 See [QUALITY_DECLARATION.md](QUALITY_DECLARATION.md) (Quality Level 5).
 

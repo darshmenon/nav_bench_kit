@@ -100,3 +100,105 @@ def test_by_arm_and_csv():
 def test_time_to_90():
     tl = [{'t': 10.2, 'coverage_true_pct': 50}, {'t': 20.4, 'coverage_true_pct': 91}]
     assert compare.time_to(tl, 90.0) == 20 and compare.time_to(tl, 99.0) is None
+
+
+def test_frontier_numpy_fallback_matches_reference(tmp_path, monkeypatch):
+    from nav_bench_kit import pgm
+    rng = np.random.default_rng(3)
+    for k in range(4):
+        a = rng.choice([0, 205, 254], size=(40, 50), p=[.2, .3, .5]).astype(np.uint8)
+        write_pgm(tmp_path / f'r{k}.pgm', a)
+        ref = [pgm.frontier_clusters_py(tmp_path / f'r{k}.pgm', m) for m in (1, 4)]
+        assert [pgm.frontier_clusters(tmp_path / f'r{k}.pgm', m) for m in (1, 4)] == ref
+        monkeypatch.setattr(pgm, '_label', pgm._label_numpy)
+        assert [pgm.frontier_clusters(tmp_path / f'r{k}.pgm', m) for m in (1, 4)] == ref
+        monkeypatch.undo()
+
+
+def test_frontier_on_empty_and_closed_maps(tmp_path):
+    write_pgm(tmp_path / 'e.pgm', np.full((10, 10), 205, np.uint8))
+    assert frontier_clusters(tmp_path / 'e.pgm') == 0
+
+
+def _tree(tmp_path, layout):
+    for rel in layout:
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({'metrics': {'cov': 42.0}, 'final_coverage_pct': 10.0}))
+
+
+def test_discover_layouts(tmp_path):
+    _tree(tmp_path, ['a_s1/summary.json', 'a_s1_invalid1/summary.json'])
+    assert [t for t, _ in compare.discover(str(tmp_path))] == ['a_s1']
+    flat = tmp_path / 'flat'
+    _tree(flat, ['x_s2.json', 'y_s1_invalid.json'])
+    assert [t for t, _ in compare.discover(str(flat), '{trial}.json')] == ['x_s2']
+    nested = tmp_path / 'nested'
+    _tree(nested, ['armA/seed3/metrics.json', 'armA/seed3/other.json'])
+    assert [t for t, _ in compare.discover(str(nested), '{arm}/seed{seed}/metrics.json')] == ['armA_s3']
+    with pytest.raises(ValueError):
+        compare.discover(str(tmp_path), 'summary.json')
+    with pytest.raises(ValueError):
+        compare.discover(str(tmp_path), '{trial}/{arm}.json')
+
+
+def test_collect_with_layout_and_field_remap(tmp_path):
+    _tree(tmp_path / 'r', ['armA/seed3/metrics.json'])
+    rows = compare.collect(str(tmp_path / 'r'), str(tmp_path / 'm'), layout='{arm}/seed{seed}/metrics.json',
+                           fields={'coverage_true_pct': 'metrics.cov', 'nope': 'a.b'})
+    assert rows[0]['trial'] == 'armA_s3' and rows[0]['true_pct'] == 42.0 and rows[0]['box_pct'] == 10.0
+    assert compare.dig({'a': {'b': 1}}, 'a.b') == 1 and compare.dig({'a': 1}, 'a.b') is None
+
+
+def test_cli_compare_accepts_layout_and_field(tmp_path, capsys):
+    from nav_bench_kit.cli import main
+    _tree(tmp_path / 'r', ['x_s1.json'])
+    (tmp_path / 'm').mkdir()
+    assert main(['compare', str(tmp_path / 'r'), str(tmp_path / 'm'), '--out', str(tmp_path / 'o'),
+                 '--layout', '{trial}.json', '--field', 'coverage_true_pct=metrics.cov']) == 0
+    assert '42.0' in capsys.readouterr().out
+
+
+def test_fill_truth_fills_only_missing_and_keeps_existing(tmp_path):
+    from nav_bench_kit import fill_truth
+    res, maps = tmp_path / 'res', tmp_path / 'maps'
+    maps.mkdir()
+    for d, extra in (('a_s1', {}), ('a_s2', {'coverage_true_pct': 77.0}), ('a_s3', {}), ('a_s4', {'failed': True})):
+        (res / d).mkdir(parents=True)
+        (res / d / 'summary.json').write_text(json.dumps(extra))
+    for t in ('a_s1', 'a_s2'):
+        write_pgm(maps / (t + '.pgm'), room())
+    seen = []
+
+    def scorer(g):
+        seen.append(g)
+        return {'coverage_pct': 61.234}
+    out = dict((t, (s, v)) for t, s, v in fill_truth.fill(str(res), str(maps), 'unused', scorer=scorer, loader=lambda y: y))
+    assert out['a_s1'] == ('filled', 61.23) and out['a_s2'] == ('kept', 77.0)
+    assert out['a_s3'][0] == 'no-map' and out['a_s4'][0] == 'failed-trial'
+    assert json.load(open(res / 'a_s1' / 'summary.json'))['coverage_true_pct'] == 61.23
+    assert json.load(open(res / 'a_s2' / 'summary.json'))['coverage_true_pct'] == 77.0
+    assert len(seen) == 1 and seen[0].endswith('a_s1.pgm.yaml')          # temporary YAML wrapped the bare pgm
+    # dry run and force
+    (res / 'b_s1').mkdir()
+    (res / 'b_s1' / 'summary.json').write_text('{}')
+    write_pgm(maps / 'b_s1.pgm', room())
+    fill_truth.fill(str(res), str(maps), 'u', dry_run=True, scorer=scorer, loader=lambda y: y)
+    assert 'coverage_true_pct' not in json.load(open(res / 'b_s1' / 'summary.json'))
+    fill_truth.fill(str(res), str(maps), 'u', force=True, scorer=lambda g: {'coverage_pct': 5.0}, loader=lambda y: y)
+    assert json.load(open(res / 'a_s2' / 'summary.json'))['coverage_true_pct'] == 5.0
+
+
+def test_fill_truth_end_to_end_with_nav_explore_eval(tmp_path):
+    pytest.importorskip('nav_explore_eval')
+    from nav_bench_kit import fill_truth
+    maps, res = tmp_path / 'maps', tmp_path / 'res'
+    maps.mkdir()
+    write_pgm(maps / 'truth.pgm', room())
+    (maps / 'truth.yaml').write_text('image: truth.pgm\nresolution: 0.1\norigin: [0.0, 0.0, 0.0]\nnegate: 0\n'
+                                     'occupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    (res / 't_s1').mkdir(parents=True)
+    (res / 't_s1' / 'summary.json').write_text('{}')
+    write_pgm(maps / 't_s1.pgm', room())
+    out = fill_truth.fill(str(res), str(maps), str(maps / 'truth.yaml'), res=0.1)
+    assert out == [('t_s1', 'filled', 100.0)]
