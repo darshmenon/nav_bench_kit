@@ -2,6 +2,14 @@
 
 Small helpers for repeatable ROS 2 navigation and exploration benchmarks on a **shared machine**. Read-only, no ROS runtime needed.
 
+## Install
+
+```bash
+pip install git+https://github.com/darshmenon/nav_bench_kit
+```
+
+`fill-truth` also needs [nav_explore_eval](https://github.com/darshmenon/nav_explore_eval) (`pip install nav_explore_eval`).
+
 ```bash
 # wait until the machine is quiet (load < 8), then run the trials
 nav_bench_kit guard --max-load 8 -- ./benchmark_explore_trials.sh
