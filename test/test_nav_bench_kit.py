@@ -202,3 +202,22 @@ def test_fill_truth_end_to_end_with_nav_explore_eval(tmp_path):
     write_pgm(maps / 't_s1.pgm', room())
     out = fill_truth.fill(str(res), str(maps), str(maps / 'truth.yaml'), res=0.1)
     assert out == [('t_s1', 'filled', 100.0)]
+
+
+def test_auc_over_distance_column(tmp_path):
+    tl = [{'t': 0, 'path_length_m': 0.0, 'coverage_true_pct': 0.0},
+          {'t': 1, 'path_length_m': 2.0, 'coverage_true_pct': 50.0},
+          {'t': 2, 'path_length_m': 2.0, 'coverage_true_pct': 60.0},     # standing still adds no area
+          {'t': 3, 'path_length_m': 10.0, 'coverage_true_pct': 100.0}]
+    assert compare.auc_over_distance(tl) == 69.0                          # (2*25 + 8*80) / 10
+    assert compare.auc_over_distance([{'t': 0, 'coverage_true_pct': 5.0}] * 3) is None      # no distance logged
+    assert compare.auc_over_distance(tl[1:3]) is None                     # never moved
+    assert compare.auc_over_distance(tl[::-1]) is None                    # distance goes backwards
+    (tmp_path / 'a_s1').mkdir()
+    (tmp_path / 'a_s1' / 'summary.json').write_text(json.dumps({'coverage_timeline': tl}))
+    rows = compare.collect(str(tmp_path), str(tmp_path))
+    assert rows[0]['auc_dist_pct'] == 69.0
+    md = compare.to_markdown(rows).splitlines()
+    assert 'AUC over distance' in md[0] and '| 69.0 |' in md[2]
+    assert 'auc_dist_pct' in compare.to_csv(rows).splitlines()[0]
+    assert compare.by_arm(rows)[0]['auc_dist_pct_mean'] == 69.0

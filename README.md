@@ -19,7 +19,7 @@ nav_bench_kit compare results/ maps/ --out compare
 nav_bench_kit fill-truth results/ maps/ --truth truth.yaml   # add missing coverage_true_pct (needs nav_explore_eval)
 ```
 
-`compare` reports, per trial: true coverage (`coverage_true_pct` in the report, free area over the world's explorable area), the old map-box coverage, free area in m², and how many frontier clusters a saved map still has (0 = nothing left to explore). Trials named `*_invalid*` (reruns of a run where the robot never moved) are skipped.
+`compare` reports, per trial: true coverage (`coverage_true_pct` in the report, free area over the world's explorable area), the old map-box coverage, free area in m², and how many frontier clusters a saved map still has (0 = nothing left to explore). It also reports the coverage AUC over distance: the area under the true-coverage-versus-distance curve divided by the path length, so higher means more coverage earlier along the path. This needs a cumulative `path_length_m` on every `coverage_timeline` entry; a summary with only a final path length reads `n/a`. Trials named `*_invalid*` (reruns of a run where the robot never moved) are skipped.
 
 **Why two coverage numbers:** the map-box percentage divides by the current map's bounding box, which grows as the robot explores, so it is not comparable across runs. Use the true coverage whenever you know the explorable area (for example from [nav_explore_eval](https://github.com/darshmenon/nav_explore_eval) `truth-from-world`).
 

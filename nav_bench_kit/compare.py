@@ -8,7 +8,8 @@ import re
 
 from .pgm import frontier_clusters, map_stats, read_pgm
 
-COLUMNS = ['trial', 'true coverage %', 'map-box coverage %', 'free m2', 'frontier clusters left']
+COLUMNS = ['trial', 'true coverage %', 'map-box coverage %', 'free m2', 'frontier clusters left',
+           'coverage AUC over distance %']
 
 
 def time_to(timeline, pct, key='coverage_true_pct'):
@@ -17,6 +18,21 @@ def time_to(timeline, pct, key='coverage_true_pct'):
         if v is not None and v >= pct:
             return round(e['t'])
     return None
+
+
+def auc_over_distance(timeline, key='coverage_true_pct', dist_key='path_length_m'):
+    """Area under the coverage-vs-distance curve (trapezoid) divided by the path length it spans, so the result is the
+    mean coverage % per metre driven along the run. Each timeline entry needs `key` and the cumulative distance
+    `dist_key`; entries missing either are skipped. None with under two usable entries, no motion, or a distance that
+    goes backwards."""
+    pts = [(e[dist_key], e[key]) for e in timeline if e.get(dist_key) is not None and e.get(key) is not None]
+    if len(pts) < 2 or any(b[0] < a[0] for a, b in zip(pts, pts[1:])):
+        return None
+    span = pts[-1][0] - pts[0][0]
+    if span <= 0:
+        return None
+    area = sum((b[0] - a[0]) * (a[1] + b[1]) / 2 for a, b in zip(pts, pts[1:]))
+    return round(area / span, 2)
 
 
 DEFAULT_LAYOUT = '{trial}/summary.json'
@@ -80,7 +96,8 @@ def collect(results_dir, maps_dir, res=0.05, layout=DEFAULT_LAYOUT, fields=None)
                'free_m2': None, 'clusters': None, 'pgm': pgm if os.path.exists(pgm) else None,
                't50': time_to(s.get('coverage_timeline', []), 50.0),
                't90': time_to(s.get('coverage_timeline', []), 90.0),
-               't99': time_to(s.get('coverage_timeline', []), 99.0)}
+               't99': time_to(s.get('coverage_timeline', []), 99.0),
+               'auc_dist_pct': auc_over_distance(s.get('coverage_timeline', []))}
         if row['pgm']:
             row['free_m2'] = map_stats(pgm, res)['free_area_m2']
             row['clusters'] = frontier_clusters(pgm)
@@ -92,9 +109,10 @@ def to_markdown(rows):
     lines = ['| ' + ' | '.join(COLUMNS) + ' |', '|' + '---|' * len(COLUMNS)]
     for r in rows:
         if r.get('failed'):
-            lines.append(f"| {r['trial']} | FAILED: {r['failed']} | | | |")
+            lines.append(f"| {r['trial']} | FAILED: {r['failed']} |" + ' |' * (len(COLUMNS) - 2))
         else:
-            cells = [('n/a' if v is None else v) for v in (r['true_pct'], r['box_pct'], r['free_m2'], r['clusters'])]
+            cells = [('n/a' if v is None else v) for v in (r['true_pct'], r['box_pct'], r['free_m2'], r['clusters'],
+                                                        r.get('auc_dist_pct'))]
             lines.append(f"| {r['trial']} | " + ' | '.join(str(c) for c in cells) + ' |')
     if rows and all(r.get('true_pct') is None for r in rows if not r.get('failed')):
         lines.append('\n`true coverage %` is n/a: the summary.json files have no `coverage_true_pct` '
@@ -141,7 +159,7 @@ def by_arm(rows):
     out = []
     for arm, rs in sorted(arms.items()):
         row = {'arm': arm, 'n': len(rs)}
-        for key in ('true_pct', 'box_pct', 'free_m2', 'clusters', 't90', 't99'):
+        for key in ('true_pct', 'box_pct', 'free_m2', 'clusters', 't90', 't99', 'auc_dist_pct'):
             vals = [r[key] for r in rs if r.get(key) is not None]
             row[key + '_mean'] = round(statistics.mean(vals), 2) if vals else None
             row[key + '_std'] = round(statistics.stdev(vals), 2) if len(vals) > 1 else None
@@ -152,7 +170,7 @@ def by_arm(rows):
 def to_csv(rows):
     import csv
     import io
-    keys = ['trial', 'true_pct', 'box_pct', 'free_m2', 'clusters', 't50', 't90', 't99', 'failed']
+    keys = ['trial', 'true_pct', 'box_pct', 'free_m2', 'clusters', 't50', 't90', 't99', 'auc_dist_pct', 'failed']
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=keys, extrasaction='ignore', lineterminator='\n')
     w.writeheader()
