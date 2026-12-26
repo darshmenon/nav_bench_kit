@@ -112,7 +112,7 @@ def to_markdown(rows):
             lines.append(f"| {r['trial']} | FAILED: {r['failed']} |" + ' |' * (len(COLUMNS) - 2))
         else:
             cells = [('n/a' if v is None else v) for v in (r['true_pct'], r['box_pct'], r['free_m2'], r['clusters'],
-                                                        r.get('auc_dist_pct'))]
+                                                           r.get('auc_dist_pct'))]
             lines.append(f"| {r['trial']} | " + ' | '.join(str(c) for c in cells) + ' |')
     if rows and all(r.get('true_pct') is None for r in rows if not r.get('failed')):
         lines.append('\n`true coverage %` is n/a: the summary.json files have no `coverage_true_pct` '
